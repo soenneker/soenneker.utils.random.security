@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Diagnostics.Contracts;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
@@ -96,9 +97,11 @@ public static class RandomSecurityUtil
         {
             RandomNumberGenerator.Fill(bytes);
 
-            uint lo = ReadUInt32LE(bytes, 0);
-            uint mid = ReadUInt32LE(bytes, 4);
-            uint hi = ReadUInt32LE(bytes, 8);
+            // 10^28 needs 94 bits. Discarding two independent high bits keeps
+            // candidates uniform and reduces the expected number of fills fourfold.
+            uint hi = BinaryPrimitives.ReadUInt32LittleEndian(bytes[8..]) & 0x3FFF_FFFFu;
+            uint mid = BinaryPrimitives.ReadUInt32LittleEndian(bytes[4..]);
+            uint lo = BinaryPrimitives.ReadUInt32LittleEndian(bytes);
 
             // Reject if (hi:mid:lo) >= 10^28 to keep result in [0, 1).
             if (IsGreaterOrEqual96(hi, mid, lo, Ten28_Hi, Ten28_Mid, Ten28_Lo))
@@ -138,24 +141,6 @@ public static class RandomSecurityUtil
         Span<byte> b = stackalloc byte[8];
         RandomNumberGenerator.Fill(b);
 
-        return
-            ((ulong)b[0]) |
-            ((ulong)b[1] << 8) |
-            ((ulong)b[2] << 16) |
-            ((ulong)b[3] << 24) |
-            ((ulong)b[4] << 32) |
-            ((ulong)b[5] << 40) |
-            ((ulong)b[6] << 48) |
-            ((ulong)b[7] << 56);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static uint ReadUInt32LE(ReadOnlySpan<byte> bytes, int offset)
-    {
-        return
-            (uint)bytes[offset] |
-            ((uint)bytes[offset + 1] << 8) |
-            ((uint)bytes[offset + 2] << 16) |
-            ((uint)bytes[offset + 3] << 24);
+        return BinaryPrimitives.ReadUInt64LittleEndian(b);
     }
 }
